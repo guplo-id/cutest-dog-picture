@@ -10,10 +10,14 @@ subject, centred, nothing else in the frame but soft cream bokeh.
 This program is deliberately boring: it reads the shipped PNG once,
 checks it against the gate caps from RULES.txt (whole PNG, exactly
 1024 x 1024, at most 1,048,576 bytes), then writes those exact bytes
-to entry.png inside the output directory. No network, no clock, no
-randomness — the same bytes come out on every run.
+to entry.png inside the output directory. After writing, it reads the
+output back and compares SHA-256 digests, so a short write or a
+filesystem hiccup fails loudly instead of shipping a corrupt portrait.
+No network, no clock, no randomness — the same bytes come out on
+every run.
 """
 
+import hashlib
 import os
 import struct
 import sys
@@ -62,7 +66,12 @@ def main() -> int:
     target.write_bytes(blob)
     # The grader reads the output back as a different user.
     target.chmod(0o644)
-    print(f"entry.png written: {len(blob)} bytes, {width}x{height}")
+    # Prove the bytes on disk are the bytes we meant to ship.
+    digest = hashlib.sha256(blob).hexdigest()
+    if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+        print("entry.png does not match puppy.png after writing", file=sys.stderr)
+        return 1
+    print(f"entry.png written: {len(blob)} bytes, {width}x{height}, sha256 {digest}")
     return 0
 
 
